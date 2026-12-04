@@ -1,9 +1,10 @@
 
-/* =====================================
-   FUTBOLÍN - LÓGICA DEL CHAT
-===================================== */
+/* ==========================================
+   FUTBOLÍN - SCRIPT PRINCIPAL
+========================================== */
 
-// Elementos del DOM
+// ELEMENTOS DEL DOM
+
 const formulario = document.getElementById("formulario-chat");
 const campoMensaje = document.getElementById("mensaje");
 const botonEnviar = document.getElementById("boton-enviar");
@@ -11,21 +12,25 @@ const mensajes = document.getElementById("mensajes");
 const zonaChat = document.querySelector(".zona.de.chat");
 const estadoChat = document.getElementById("estado-chat");
 
-// Configuración
+// CONFIGURACIÓN
+
 const MAX_CARACTERES = 500;
-const TIEMPO_ESPERA = 1500;
-const TIMEOUT = 30000;
+const PAUSA_MINIMA = 1500;
+const TIEMPO_LIMITE = 30000;
 
-// Variables de sesión
-let sessionIdMemoria = null;
-let ultimoEnvio = 0;
+// VARIABLES
+
 let enviando = false;
+let ultimoEnvio = 0;
+let sessionIdMemoria = null;
 
 
-// Generar un identificador único
-function generarId() {
-    if (typeof crypto !== "undefined" &&
-        typeof crypto.randomUUID === "function") {
+// ==========================================
+// SESIÓN
+// ==========================================
+
+function generarSessionId() {
+    if (window.crypto && crypto.randomUUID) {
         return crypto.randomUUID();
     }
 
@@ -33,40 +38,35 @@ function generarId() {
         Math.random().toString(36).substring(2);
 }
 
-
-// Obtener o crear la sesión
 function obtenerSessionId() {
     try {
         const guardado = localStorage.getItem("futbolin_session");
 
-        if (guardado) {
-            return guardado;
-        }
+        if (guardado) return guardado;
 
-        sessionIdMemoria = generarId();
+        const nuevo = generarSessionId();
 
-        localStorage.setItem(
-            "futbolin_session",
-            sessionIdMemoria
-        );
+        localStorage.setItem("futbolin_session", nuevo);
 
-        return sessionIdMemoria;
+        return nuevo;
 
     } catch (error) {
         if (!sessionIdMemoria) {
-            sessionIdMemoria = generarId();
+            sessionIdMemoria = generarSessionId();
         }
 
         return sessionIdMemoria;
     }
 }
 
-
-// Identificador único durante la conversación
+// Se genera una sola vez al iniciar la aplicación.
 const sessionId = obtenerSessionId();
 
 
-// Crear mensajes de manera segura
+// ==========================================
+// INTERFAZ
+// ==========================================
+
 function agregarMensaje(texto, tipo) {
     const burbuja = document.createElement("div");
 
@@ -80,21 +80,25 @@ function agregarMensaje(texto, tipo) {
     return burbuja;
 }
 
-
-// Actualizar estado visual
-function cambiarEstado(texto, estado = "") {
+function cambiarEstado(texto, tipo = "") {
     estadoChat.textContent = texto;
-    estadoChat.className = "estado-chat " + estado;
+    estadoChat.className = "estado-chat " + tipo;
+}
+
+function bloquearEntrada(valor) {
+    campoMensaje.disabled = valor;
+    botonEnviar.disabled = valor;
+
+    document.querySelectorAll(".opcion").forEach(opcion => {
+        opcion.disabled = valor;
+    });
 }
 
 
-// Pausa entre envíos
-function esperar(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
+// ==========================================
+// INTERPRETAR RESPUESTA DE MAKE
+// ==========================================
 
-
-// Extraer la respuesta de Make
 function interpretarRespuesta(texto) {
 
     if (!texto || !texto.trim()) {
@@ -133,73 +137,54 @@ function interpretarRespuesta(texto) {
         return texto;
 
     } catch (error) {
+        // Si no es JSON, mostrar el texto original.
         return texto;
     }
 }
 
 
-// Habilitar o deshabilitar controles
-function bloquearEntrada(bloquear) {
-    campoMensaje.disabled = bloquear;
-    botonEnviar.disabled = bloquear;
+// ==========================================
+// PAUSA ENTRE ENVÍOS
+// ==========================================
 
-    document.querySelectorAll(".opcion").forEach(opcion => {
-        opcion.disabled = bloquear;
-    });
+function esperar(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 
-// Enviar mensaje al webhook
-async function enviarMensaje(mensaje) {
+// ==========================================
+// COMUNICACIÓN CON MAKE
+// ==========================================
 
-    if (enviando) return;
+async function consultarMake(mensaje) {
 
-    mensaje = mensaje.trim();
-
-    if (!mensaje) return;
-
-    if (mensaje.length > MAX_CARACTERES) {
-        cambiarEstado("El mensaje supera los 500 caracteres.", "error");
-        return;
+    if (
+        typeof WEBHOOK_URL === "undefined" ||
+        !WEBHOOK_URL ||
+        WEBHOOK_URL.includes("ACA VA")
+    ) {
+        throw new Error("WEBHOOK_NO_CONFIGURADO");
     }
 
-    enviando = true;
-    bloquearEntrada(true);
+    const controlador = new AbortController();
 
-    agregarMensaje(mensaje, "usuario");
+    let temporizador;
 
-    campoMensaje.value = "";
-    cambiarEstado("Futbolín está pensando...");
-
-    // Mantener una pausa mínima entre solicitudes
-    const espera = TIEMPO_ESPERA - (Date.now() - ultimoEnvio);
-
-    if (ultimoEnvio > 0 && espera > 0) {
-        await esperar(espera);
-    }
-
-    let controlador = null;
-    let temporizador = null;
-
-    try {
-
-        // Comprobar que exista la URL del webhook
-        if (
-            typeof WEBHOOK_URL === "undefined" ||
-            !WEBHOOK_URL ||
-            WEBHOOK_URL.includes("ACA VA")
-        ) {
-            throw new Error("WEBHOOK_NO_CONFIGURADO");
-        }
-
-        // Preparar solicitud
-        controlador = new AbortController();
+    // Promesa de timeout para controlar tanto
+    // la petición como la lectura de su respuesta.
+    const tiempoLimite = new Promise((resolve, reject) => {
 
         temporizador = setTimeout(() => {
-            controlador.abort();
-        }, TIMEOUT);
 
-        ultimoEnvio = Date.now();
+            controlador.abort();
+
+            reject(new Error("TIMEOUT"));
+
+        }, TIEMPO_LIMITE);
+
+    });
+
+    try {
 
         const datos = {
             sessionId: sessionId,
@@ -207,47 +192,122 @@ async function enviarMensaje(mensaje) {
             fecha: new Date().toISOString()
         };
 
-        const respuesta = await fetch(WEBHOOK_URL, {
+        const peticion = fetch(WEBHOOK_URL, {
             method: "POST",
+
             headers: {
                 "Content-Type": "application/json"
             },
+
             body: JSON.stringify(datos),
+
             signal: controlador.signal
         });
 
-        // Leer respuesta como texto
-        const texto = await respuesta.text();
+        // Esperar respuesta HTTP o timeout.
+        const respuesta = await Promise.race([
+            peticion,
+            tiempoLimite
+        ]);
 
-        // Comprobar errores HTTP
         if (!respuesta.ok) {
             throw new Error("HTTP_" + respuesta.status);
         }
 
-        // Interpretar respuesta
-        const resultado = interpretarRespuesta(texto);
+        // Leer el cuerpo como texto.
+        const lectura = respuesta.text();
 
-        agregarMensaje(resultado, "agente");
+        const texto = await Promise.race([
+            lectura,
+            tiempoLimite
+        ]);
+
+        return interpretarRespuesta(texto);
+
+    } finally {
+
+        clearTimeout(temporizador);
+
+    }
+}
+
+
+// ==========================================
+// ENVÍO DEL MENSAJE
+// ==========================================
+
+async function enviarMensaje(texto) {
+
+    if (enviando) return;
+
+    const mensaje = texto.trim();
+
+    if (!mensaje) return;
+
+    if (mensaje.length > MAX_CARACTERES) {
+        cambiarEstado(
+            "El mensaje no puede superar los 500 caracteres.",
+            "error"
+        );
+        return;
+    }
+
+    enviando = true;
+
+    bloquearEntrada(true);
+
+    // Mostrar mensaje del usuario.
+    agregarMensaje(mensaje, "usuario");
+
+    campoMensaje.value = "";
+    campoMensaje.style.height = "auto";
+
+    cambiarEstado("Futbolín está pensando...", "cargando");
+
+    try {
+
+        // Respetar pausa mínima entre envíos.
+        const tiempoTranscurrido = Date.now() - ultimoEnvio;
+
+        const espera = PAUSA_MINIMA - tiempoTranscurrido;
+
+        if (ultimoEnvio > 0 && espera > 0) {
+            await esperar(espera);
+        }
+
+        ultimoEnvio = Date.now();
+
+        // Consultar webhook.
+        const respuesta = await consultarMake(mensaje);
+
+        // Mostrar respuesta del agente.
+        agregarMensaje(respuesta, "agente");
 
         cambiarEstado("Respuesta recibida.", "exito");
 
     } catch (error) {
 
-        let mensajeError = "";
+        console.error("Error en Futbolín:", error);
+
+        let mensajeError;
 
         if (error.message === "WEBHOOK_NO_CONFIGURADO") {
 
             mensajeError =
                 "Falta pegar la URL de tu webhook en config.js";
 
-        } else if (error.name === "AbortError") {
+        } else if (
+            error.message === "TIMEOUT" ||
+            error.name === "AbortError"
+        ) {
 
             mensajeError =
-                "Tiempo agotado. Make tardó más de 30 segundos en responder.";
+                "Tiempo agotado. Make tardó más de 30 segundos en responder. " +
+                "Revisá que tu escenario termine con Webhook response.";
 
         } else if (error.message.startsWith("HTTP_")) {
 
-            const codigo = error.message.replace("HTTP_", "");
+            const codigo = error.message.substring(5);
 
             mensajeError =
                 `Make respondió con error (código ${codigo}). ` +
@@ -256,66 +316,77 @@ async function enviarMensaje(mensaje) {
         } else {
 
             mensajeError =
-                "No se pudo conectar con Make. Revisá tu conexión y la URL del webhook.";
+                "No se pudo conectar con Make. Revisá la URL del webhook, " +
+                "tu conexión y los permisos CORS.";
+
         }
 
         agregarMensaje(mensajeError, "agente error");
 
-        cambiarEstado("Ocurrió un error.", "error");
+        cambiarEstado("No se pudo completar la consulta.", "error");
 
     } finally {
 
-        // Limpiar temporizador
-        if (temporizador) {
-            clearTimeout(temporizador);
-        }
-
-        // Restablecer controles
+        // Siempre recuperar la interfaz.
         enviando = false;
+
         bloquearEntrada(false);
 
         campoMensaje.focus();
 
         zonaChat.scrollTop = zonaChat.scrollHeight;
+
     }
 }
 
 
-// Enviar mediante el formulario
+// ==========================================
+// EVENTOS
+// ==========================================
+
+// Enviar mediante el formulario.
 formulario.addEventListener("submit", function(evento) {
 
     evento.preventDefault();
 
     enviarMensaje(campoMensaje.value);
+
 });
 
 
-// Enviar con Enter y permitir saltos de línea con Shift + Enter
+// Enter envía; Shift + Enter agrega una línea.
 campoMensaje.addEventListener("keydown", function(evento) {
 
     if (evento.key === "Enter" && !evento.shiftKey) {
+
         evento.preventDefault();
+
         formulario.requestSubmit();
+
     }
+
 });
 
 
-// Ajustar altura del campo de escritura
+// Limitar caracteres y ajustar altura.
 campoMensaje.addEventListener("input", function() {
 
     if (campoMensaje.value.length > MAX_CARACTERES) {
+
         campoMensaje.value =
             campoMensaje.value.substring(0, MAX_CARACTERES);
+
     }
 
     campoMensaje.style.height = "auto";
 
     campoMensaje.style.height =
         Math.min(campoMensaje.scrollHeight, 120) + "px";
+
 });
 
 
-// Opciones rápidas de conversación
+// Botones de preguntas sugeridas.
 document.querySelectorAll(".opcion").forEach(opcion => {
 
     opcion.addEventListener("click", function() {
@@ -329,5 +400,7 @@ document.querySelectorAll(".opcion").forEach(opcion => {
         );
 
         campoMensaje.focus();
+
     });
+
 });
