@@ -1,0 +1,108 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101c2c">
+    <title>Futbolín | Asistente de fútbol</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="config.js"></script>
+    <script src="script.js" defer></script>
+</head>
+<body>
+
+    <main class="app">
+
+        <header class="encabezado">
+            <div class="identidad">
+                <div class="logo">⚽</div>
+                <div>
+                    <h1>futbolín</h1>
+                    <p>Tu asistente de fútbol</p>
+                </div>
+            </div>
+
+            <div class="estado">
+                <span class="punto"></span>
+                En línea
+            </div>
+        </header>
+
+        <!-- ZONA DE CHAT -->
+        <section class="zona de chat" id="zona-chat">
+
+            <div class="bienvenida">
+                <div class="icono-bienvenida">⚽</div>
+                <h2>¡Hola! Soy Futbolín</h2>
+                <p>
+                    Estoy acá para hablar de fútbol.
+                    Preguntame sobre equipos, jugadores,
+                    competiciones, historia, tácticas y mucho más.
+                </p>
+            </div>
+
+            <div id="mensajes" class="mensajes" aria-live="polite">
+            </div>
+
+            <div id="estado-chat" class="estado-chat"
+                 role="status"></div>
+
+        </section>
+
+        <!-- ZONA DE ESCRITURA -->
+        <section class="zona de escritura">
+
+            <div class="sugerencias">
+                <span>Probá preguntarme:</span>
+
+                <div class="opciones">
+                    <button type="button" class="opcion"
+                        data-prompt="¿Cuáles son las reglas básicas del fútbol?">
+                        📖 Reglas
+                    </button>
+
+                    <button type="button" class="opcion"
+                        data-prompt="Hablame sobre la historia del fútbol.">
+                        🏆 Historia
+                    </button>
+
+                    <button type="button" class="opcion"
+                        data-prompt="Explicame algunas tácticas del fútbol.">
+                        📋 Tácticas
+                    </button>
+
+                    <button type="button" class="opcion"
+                        data-prompt="¿Qué competiciones importantes existen en el fútbol?">
+                        🌍 Competiciones
+                    </button>
+                </div>
+            </div>
+
+            <form id="formulario-chat" class="entrada">
+                <textarea
+                    id="mensaje"
+                    placeholder="Escribí tu pregunta sobre fútbol..."
+                    maxlength="500"
+                    rows="1"
+                    aria-label="Escribí tu mensaje"
+                    required
+                ></textarea>
+
+                <button type="submit" id="boton-enviar"
+                    aria-label="Enviar mensaje">
+                    <span>➤</span>
+                </button>
+            </form>
+
+            <div class="pie-entrada">
+                <span>Máximo 500 caracteres</span>
+                <span>Futbolín puede cometer errores.</span>
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>
